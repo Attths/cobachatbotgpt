@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Chatbot Diagnosis TBC</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<div class="chat-container">
+    <div id="chatbox"></div>
+
+    <div class="controls">
+        <button id="btnYes" class="hidden">YA</button>
+        <button id="btnNo" class="hidden">TIDAK</button>
+
+        <input type="text" id="storyInput" class="hidden" placeholder="Ceritakan gejala Anda...">
+        <button id="sendStory" class="hidden">Kirim</button>
+    </div>
+</div>
+
+<script>
+let index = 0;
+let score = 0;
+
+// Tambah chat bubble
+function addChat(sender, text) {
+    let chatbox = document.getElementById("chatbox");
+    chatbox.innerHTML += `<div class='bubble ${sender}'>${text}</div>`;
+    chatbox.scrollTop = chatbox.scrollHeight;
+}
+
+// Awal chatbot
+addChat("bot", "Halo! Saya Chatbot Konsultasi TBC.");
+loadNextQuestion();
+
+function loadNextQuestion() {
+    fetch("/get_question", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ index, score })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.type === "question") {
+            addChat("bot", data.question);
+            document.getElementById("btnYes").classList.remove("hidden");
+            document.getElementById("btnNo").classList.remove("hidden");
+        } else {
+            addChat("bot", data.message);
+            document.getElementById("storyInput").classList.remove("hidden");
+            document.getElementById("sendStory").classList.remove("hidden");
+
+            document.getElementById("btnYes").classList.add("hidden");
+            document.getElementById("btnNo").classList.add("hidden");
+        }
+    });
+}
+
+// Klik YA
+document.getElementById("btnYes").onclick = () => {
+    addChat("user", "YA");
+    score += questionsValue();
+    index++;
+    loadNextQuestion();
+};
+
+// Klik TIDAK
+document.getElementById("btnNo").onclick = () => {
+    addChat("user", "TIDAK");
+    index++;
+    loadNextQuestion();
+};
+
+// Ambil value pertanyaan (poin)
+function questionsValue() {
+    return {
+        0: 3,
+        1: 3,
+        2: 2,
+        3: 2,
+        4: 2,
+        5: 1
+    }[index];
+}
+
+// Kirim cerita bebas
+document.getElementById("sendStory").onclick = () => {
+    let text = document.getElementById("storyInput").value;
+    if (!text) return;
+
+    addChat("user", text);
+
+    fetch("/analyze_story", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ story: text, score })
+    })
+    .then(res => res.json())
+    .then(data => {
+        data.detected.forEach(d => {
+            addChat("bot", `Terdeteksi gejala: ${d.keyword} (+${d.value} poin)`);
+        });
+
+        addChat("bot", `<b>Hasil:</b> ${data.level}`);
+        addChat("bot", `<b>Saran:</b> ${data.saran}`);
+
+        // Disable input
+        document.getElementById("storyInput").disabled = true;
+        document.getElementById("sendStory").disabled = true;
+    });
+};
+</script>
+
+</body>
+</html>
